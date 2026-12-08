@@ -39,8 +39,16 @@ if [ "$(uname -s)" != "Darwin" ]; then
 fi
 
 echo "Starting KMIP Server..."
-# TMPDIR is required to avoid "AF_UNIX path too long" errors.
-TMPDIR="$(dirname "$DRIVERS_TOOLS")" $COMMAND kms_kmip_server.py --ca_file $CSFLE_TLS_CA_FILE --cert_file $CSFLE_TLS_CERT_FILE --port 5698 >kms_kmip_server.log 2>&1 &
+# PyKMIP's multiprocessing manager binds a Unix socket at
+# $TMPDIR/pymp-XXXXXXXX/listener-XXXXXXXX, and macOS limits socket paths to
+# 104 bytes. The default TMPDIR and the parent of DRIVERS_TOOLS can both be
+# too long (for example /Users/ec2-user/data/mci/<task>/src/go.mongodb.org),
+# so use a short directory under /tmp. Windows doesn't use Unix sockets here.
+KMIP_TMPDIR="$(dirname "$DRIVERS_TOOLS")"
+if [ "$(uname -s)" = "Darwin" ] || [ "$(uname -s)" = "Linux" ]; then
+  KMIP_TMPDIR="$(mktemp -d /tmp/kmip.XXXXXX)"
+fi
+TMPDIR="$KMIP_TMPDIR" $COMMAND kms_kmip_server.py --ca_file $CSFLE_TLS_CA_FILE --cert_file $CSFLE_TLS_CERT_FILE --port 5698 >kms_kmip_server.log 2>&1 &
 echo "$!" >kmip_pids.pid
 sleep 1
 cat kms_kmip_server.log
